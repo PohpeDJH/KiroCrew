@@ -37,7 +37,7 @@ from kiro_crew.sandbox_delegation import (
     kiro_internal_sandbox_enabled,
 )
 from kiro_crew.sandbox_probe import (
-    _MOUNT_DENIED_OPTOUT,
+    _MOUNT_DENIED_HOST_GUIDANCE,
     _PROBE_TRANSIENT_RETRY_DELAY_SECS,
     _WARM_JOIN_TIMEOUT_SECS,
     REMEDY_MOUNT_DENIED,
@@ -1283,17 +1283,21 @@ def wrap_argv(
                 # powerless; drop them and keep only the container-policy fix.
                 if floor_mandates_sandbox:
                     guidance = guidance.replace(container_optin_options, "")
-            elif probe_remedy in (REMEDY_MOUNT_DENIED, REMEDY_USERNS_DENIED, REMEDY_NO_USER_NS):
+            elif probe_remedy == REMEDY_MOUNT_DENIED:
+                # Off the container branch the container run flags of the doctor
+                # text cannot lift a host policy, so the refusal names the host-side
+                # policy instead. A mandating floor drops the opt-out, as
+                # _no_backend_guidance does.
+                guidance = _MOUNT_DENIED_HOST_GUIDANCE
+                if not floor_mandates_sandbox:
+                    guidance += _unsandboxed_optout()
+            elif probe_remedy in (REMEDY_USERNS_DENIED, REMEDY_NO_USER_NS):
                 # The probe named the mechanism, so the refusal names the fix doctor
                 # prints for it (remedy_guidance), not the AppArmor or generic text
-                # _no_backend_guidance picks from the host's sysctl alone. The
-                # mount_denied text already ends with the opt-out; a mandating floor
-                # drops the opt-out from all three, as _no_backend_guidance does.
+                # _no_backend_guidance picks from the host's sysctl alone. A mandating
+                # floor drops the opt-out, as _no_backend_guidance does.
                 guidance = _linux_remedy_guidance(probe_remedy)
-                if probe_remedy == REMEDY_MOUNT_DENIED:
-                    if floor_mandates_sandbox:
-                        guidance = guidance.removesuffix(_MOUNT_DENIED_OPTOUT).rstrip() + ". "
-                elif not floor_mandates_sandbox:
+                if not floor_mandates_sandbox:
                     guidance += _unsandboxed_optout()
             else:
                 # Under a mandating floor, drop the opt-out sentence but keep the

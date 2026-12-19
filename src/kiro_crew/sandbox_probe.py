@@ -198,6 +198,23 @@ _MOUNT_DENIED_OPTOUT = (
     "isolation boundary with agent.sandbox_allow_unsandboxed_exec=true. "
 )
 
+#: The ``mount_denied`` refusal on a host that is not a detected container. The
+#: Docker and Kubernetes run flags in ``_LINUX_REMEDY_GUIDANCE`` cannot lift a
+#: host policy, and the container-boundary opt-out sentence is false there, so
+#: this names the host-side policy instead. ``wrap_argv`` appends the shared
+#: opt-out sentence unless a mandating governance floor forbids it.
+_MOUNT_DENIED_HOST_GUIDANCE = (
+    "The user and mount namespaces were created, but making mount "
+    "propagation private on / inside them was refused, so the sandbox "
+    "cannot hide anything. Nothing in the kernel refuses this to a process "
+    "that owns the namespace: a policy layer did. This host is not a "
+    "container, so that layer belongs to the host or to the service that "
+    "starts Kiro Crew: a seccomp filter without the mount family (EPERM), for "
+    "example a systemd unit's SystemCallFilter, or an AppArmor profile that "
+    "denies mount (EACCES). Allow mount(2) for the process that runs Kiro Crew, "
+    "or start it outside that restricted unit or profile. "
+)
+
 
 # Concrete, mechanism-specific first line for the ``no_backend`` guidance in a
 # SandboxUnavailableError message. Kept as prose here (rather than only as a

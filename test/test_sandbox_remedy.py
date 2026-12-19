@@ -746,6 +746,14 @@ class TestHostRefusalFollowsTheProbeToken:
             sb.wrap_argv(["/bin/true"])
         return str(caught.value)
 
+    @staticmethod
+    def _expected_guidance(token: str) -> str:
+        # mount_denied on a non-container host names the host-side policy; doctor's
+        # remedy_guidance text for it is the container-only one and is not offered here.
+        if token == sb.REMEDY_MOUNT_DENIED:
+            return sb._MOUNT_DENIED_HOST_GUIDANCE
+        return sb.remedy_guidance(token)
+
     @pytest.mark.parametrize("apparmor_sysctl", [False, True])
     @pytest.mark.parametrize(("token", "reason"), _HOST_TOKENS)
     def test_the_refusal_carries_the_token_s_guidance(
@@ -756,7 +764,7 @@ class TestHostRefusalFollowsTheProbeToken:
 
         message = self._refusal_text()
 
-        assert sb.remedy_guidance(token) in message
+        assert self._expected_guidance(token) in message
         assert "kirocrew service install" not in message
         assert "install a supported sandbox backend" not in message
         # One opt-out sentence: mount_denied's own text names it, the others get
@@ -775,6 +783,26 @@ class TestHostRefusalFollowsTheProbeToken:
 
         assert sb._no_backend_guidance() in self._refusal_text()
 
+    def test_a_host_mount_denial_names_no_container_fix(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The Docker and Kubernetes run flags, and the claim that the container is
+        # the isolation boundary, are false on a host that is not a container.
+        self._linux_host(monkeypatch, apparmor_sysctl=False)
+        _plant_failure(
+            False,
+            f"{sb._PROBE_STEP_MOUNT_PRIVATE} failed with errno 13 (EACCES)",
+            sb.REMEDY_MOUNT_DENIED,
+        )
+
+        message = self._refusal_text().lower()
+
+        assert "docker" not in message
+        assert "kubernetes" not in message
+        assert "apparmor=unconfined" not in message
+        assert "container as the only" not in message
+        assert "mount(2)" in message
+
     @pytest.mark.parametrize(("token", "reason"), _HOST_TOKENS)
     def test_a_mandating_floor_drops_the_added_opt_out(
         self, monkeypatch: pytest.MonkeyPatch, token: str, reason: str
@@ -786,7 +814,7 @@ class TestHostRefusalFollowsTheProbeToken:
 
         message = self._refusal_text()
 
-        remedy = sb.remedy_guidance(token).removesuffix(sb._MOUNT_DENIED_OPTOUT).rstrip()
+        remedy = self._expected_guidance(token).rstrip()
         assert remedy in message
         assert "This host is GOVERNED" in message
         assert "As a last resort" not in message
